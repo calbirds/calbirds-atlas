@@ -13,6 +13,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="vendor/maplibre-gl-5.24.0/maplibre-gl.css" />
   <!-- Preload the slowest data dependencies in parallel with HTML/JS parsing. -->
   <link rel="preload" as="fetch" href="/api/zeroblocks" crossorigin="anonymous" />
   <link rel="preload" as="fetch" href="./data/block_names.json" crossorigin="anonymous" />
@@ -814,7 +815,6 @@
     .leaflet-control-zoom-in { border-radius: 6px 6px 0 0 !important; }
     .leaflet-control-zoom-out { border-radius: 0 0 6px 6px !important; }
 
-.leaflet-control-attribution .attr-sources{display:inline-block;max-width:14rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:bottom}.leaflet-control-attribution:hover .attr-sources,.leaflet-control-attribution:focus-within .attr-sources{max-width:none;white-space:normal}
     .leaflet-control-attribution {
       font-size: 0.55rem !important;
       background: rgba(255,255,255,0.7) !important;
@@ -1452,9 +1452,8 @@
   <div class="panel-section">
     <div class="panel-label">Basemap</div>
     <div class="seg-btns">
-      <button class="seg-btn" data-base="osm">OSM</button>
-      <button class="seg-btn active" data-base="esri-topo">Topo</button>
-      <button class="seg-btn" data-base="esri-sat">Sat</button>
+      <button class="seg-btn active" data-base="light">Light</button>
+      <button class="seg-btn" data-base="osm">Street</button>
     </div>
   </div>
 
@@ -1601,6 +1600,8 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="vendor/maplibre-gl-5.24.0/maplibre-gl-csp.js"></script>
+<script src="vendor/leaflet-maplibre-gl-0.1.4.js"></script>
 <script>
   // ── CONFIG ────────────────────────────────────────────────────
   const GWC_BASE = 'https://geowebcache.ornith.cornell.edu/ebird/gmaps';
@@ -1791,23 +1792,23 @@
   map.getPane('locationPane').style.pointerEvents = 'none';
 
   // ── BASEMAPS ──────────────────────────────────────────────────
+  maplibregl.setWorkerUrl('vendor/maplibre-gl-5.24.0/maplibre-gl-csp-worker.js');
   const basemaps = {
+    light: L.maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      attributionControl: {
+        customAttribution: '<a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      },
+    }),
     osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      referrerPolicy: 'strict-origin',
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
     }),
-    'esri-topo': L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: 'Powered by <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> <span class="attr-sources">&mdash; Sources: Esri, HERE, Garmin, Intermap, increment P Corp., GEBCO, USGS, FAO, NPS, NRCAN, GeoBase, IGN, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), &copy; OpenStreetMap contributors, and the GIS User Community</span>' }
-    ),
-    'esri-sat': L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: 'Powered by <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> <span class="attr-sources">&mdash; Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community</span>' }
-    ),
   };
 
-  let currentBase = 'esri-topo';
-  basemaps['esri-topo'].addTo(map);
+  let currentBase = 'light';
+  basemaps.light.addTo(map);
 
   // ── EBIRD OVERLAY LAYERS ──────────────────────────────────────
   let effortLayer = null;
@@ -2901,7 +2902,7 @@
       if (next === currentBase) return;
       map.removeLayer(basemaps[currentBase]);
       basemaps[next].addTo(map);
-      basemaps[next].bringToBack();
+      if (basemaps[next].bringToBack) basemaps[next].bringToBack();
       currentBase = next;
       document.querySelectorAll('[data-base]').forEach((b) => {
         b.classList.toggle('active', b.dataset.base === next);
@@ -2932,12 +2933,12 @@
   // ── FIELD MODE (offline prefetch around current location) ────
   // Off:       only what you view is cached (browser/SW reactive).
   // Standard:  ~50 km radius, blockinfo + effort/block tiles z10–13.
-  // Extended:  ~100 km radius, also basemap z10–14. Larger download.
+  // Extended:  ~100 km radius, tiles z10–14. Larger download. Base maps are not saved.
   const FIELD_MODE_KEY = 'atlas_field_mode';
   const FIELD_MODE_PROFILES = {
     off:      { label: 'Off', desc: 'Off — only what you view is cached.' },
-    standard: { label: 'Standard', desc: 'Standard — ~10 blocks (50 km) cached. Block info + effort tiles z10–13. ~15 MB.', radiusKm: 50,  zooms: [10, 11, 12, 13], includeBasemap: false },
-    extended: { label: 'Extended', desc: 'Extended — ~20 blocks (100 km) cached. Includes basemap z10–14. ~50 MB on cellular.', radiusKm: 100, zooms: [10, 11, 12, 13, 14], includeBasemap: true  },
+    standard: { label: 'Standard', desc: 'Standard — ~10 blocks (50 km) cached. Block info + effort tiles z10–13. ~15 MB.', radiusKm: 50,  zooms: [10, 11, 12, 13] },
+    extended: { label: 'Extended', desc: 'Extended — ~20 blocks (100 km) cached. Block info + effort tiles z10–14. The base map is not saved.', radiusKm: 100, zooms: [10, 11, 12, 13, 14] },
   };
 
   const fieldModeBtns = document.getElementById('fieldModeBtns');
@@ -3021,15 +3022,6 @@
           // Effort overlay (current style) + block-status outline.
           urls.add(`${GWC_BASE}?layers=${GWC_LAYER}&format=image/png&styles=${activeLayerStyle}&zoom=${z}&x=${x}&y=${y}&CQL_FILTER=${CQL}`);
           urls.add(`${GWC_BASE}?layers=${GWC_LAYER}&format=image/png&styles=bba_block_status&zoom=${z}&x=${x}&y=${y}&CQL_FILTER=${CQL}`);
-          if (profile.includeBasemap) {
-            // Cache whichever basemap is currently selected — that's the one
-            // the user will see when they go offline.
-            if (currentBase === 'esri-topo') {
-              urls.add(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`);
-            } else if (currentBase === 'esri-sat') {
-              urls.add(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`);
-            }
-          }
         }
       }
     }
@@ -3068,9 +3060,7 @@
     if (urls.length === 0) { setFieldStatus('Nothing to cache for this area.', false); return; }
     prefetchInFlight = true;
     updateFieldModeUI();
-    setFieldStatus(profile.includeBasemap && currentBase === 'osm'
-      ? `Caching… 0/${urls.length} (Street map tiles can't be saved offline under OpenStreetMap's rules; switch to Topo or Satellite to save the base map)`
-      : `Caching… 0/${urls.length}`);
+    setFieldStatus(`Caching… 0/${urls.length}`);
     postToSW({ type: 'prefetch', urls, concurrency: 4 });
   }
 
