@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [20261202.01] - 2026-12-02
 
 ### Changed
-- Base maps are now Light (OpenFreeMap, default) and Street (OpenStreetMap)
+- Base maps are now Light (OpenFreeMap, default), Street (OpenStreetMap) and Sat (Esri imagery)
 
 ### Removed
-- Esri Topo and Satellite base maps
+- Esri Topo base map
 - Field mode no longer saves base map tiles
 
 ## [20260822.01] - 2026-08-22

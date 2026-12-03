@@ -10,7 +10,7 @@ See more birding tools at [calbirds.org](https://calbirds.org/).
 
 ## Features
 
-- Interactive Leaflet.js map with a light OpenFreeMap basemap and an OpenStreetMap street map
+- Interactive Leaflet.js map with a light OpenFreeMap basemap, an OpenStreetMap street map and Esri satellite imagery
 - eBird atlas effort heatmap overlaid from Cornell Lab tile server
 - Block status overlay (complete/incomplete/priority) from Cornell Lab
 - **Zero-effort block outlines** — purple outlines showing unvisited blocks in the current viewport, loaded on demand
