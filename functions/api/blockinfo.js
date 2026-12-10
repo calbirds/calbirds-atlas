@@ -21,7 +21,7 @@ export async function onRequestGet(context) {
     if (!/^[A-Za-z0-9]{1,32}$/.test(code)) {
       return new Response(JSON.stringify({ error: 'Invalid block_code' }), {
         status: 400,
-        headers: corsHeaders('application/json', requestOrigin),
+        headers: corsHeaders('application/json', requestOrigin, 'no-store'),
       });
     }
     cql = `block_code='${code}' AND year_period='all' AND month_period='all' AND proj_period_id='${PROJ_PERIOD}'`;
@@ -32,7 +32,7 @@ export async function onRequestGet(context) {
     if (isNaN(lat) || isNaN(lng) || lat < 32 || lat > 43 || lng < -125 || lng > -113) {
       return new Response(JSON.stringify({ error: 'Invalid or out-of-range coordinates' }), {
         status: 400,
-        headers: corsHeaders('application/json', requestOrigin),
+        headers: corsHeaders('application/json', requestOrigin, 'no-store'),
       });
     }
     // CQL: INTERSECTS with lat,lon ordering for WFS 2.0 EPSG:4326
@@ -57,7 +57,7 @@ export async function onRequestGet(context) {
     if (!upstream.ok) {
       return new Response(JSON.stringify({ error: `Upstream error: ${upstream.status}` }), {
         status: 502,
-        headers: corsHeaders('application/json', requestOrigin),
+        headers: corsHeaders('application/json', requestOrigin, 'no-store'),
       });
     }
 
@@ -69,7 +69,7 @@ export async function onRequestGet(context) {
   } catch (err) {
     return new Response(JSON.stringify({ error: 'Upstream fetch failed' }), {
       status: 502,
-      headers: corsHeaders('application/json', requestOrigin),
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
     });
   }
 }
