@@ -23,7 +23,7 @@ export async function onRequestGet(context) {
   if (!bboxParam) {
     return new Response(JSON.stringify({ error: 'Missing bbox parameter' }), {
       status: 400,
-      headers: corsHeaders('application/json', requestOrigin),
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
     });
   }
 
@@ -31,7 +31,7 @@ export async function onRequestGet(context) {
   if (parts.length !== 4 || parts.some(isNaN)) {
     return new Response(JSON.stringify({ error: 'Invalid bbox. Use minLat,minLng,maxLat,maxLng' }), {
       status: 400,
-      headers: corsHeaders('application/json', requestOrigin),
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
     });
   }
 
@@ -94,7 +94,7 @@ export async function onRequestGet(context) {
     if (!upstream.ok) {
       return new Response(JSON.stringify({ error: `Upstream error: ${upstream.status}` }), {
         status: 502,
-        headers: corsHeaders('application/json', requestOrigin),
+        headers: corsHeaders('application/json', requestOrigin, 'no-store'),
       });
     }
 
@@ -108,7 +108,7 @@ export async function onRequestGet(context) {
   } catch (err) {
     return new Response(JSON.stringify({ error: 'Upstream fetch failed' }), {
       status: 502,
-      headers: corsHeaders('application/json', requestOrigin),
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
     });
   }
 }

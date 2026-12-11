@@ -14,5 +14,3 @@ simplify.py
 
 # Generated/build files
 functions/_middleware.js
-manifest.webmanifest
-sw.js

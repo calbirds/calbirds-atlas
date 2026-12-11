@@ -118,7 +118,7 @@ export async function onRequestGet(context) {
     if (!Number.isFinite(total)) {
       return new Response(JSON.stringify({ error: 'Upstream WFS fetch failed' }), {
         status: 502,
-        headers: corsHeaders('application/json', requestOrigin),
+        headers: corsHeaders('application/json', requestOrigin, 'no-store'),
       });
     }
     return new Response(JSON.stringify({ total }), {
@@ -131,7 +131,7 @@ export async function onRequestGet(context) {
   if (blocks === null) {
     return new Response(JSON.stringify({ error: 'Upstream WFS fetch failed' }), {
       status: 502,
-      headers: corsHeaders('application/json', requestOrigin),
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
     });
   }
 
@@ -278,6 +278,6 @@ async function fetchFromWfs() {
   return all;
 }
 
-function corsHeaders(contentType, requestOrigin) {
-  return sharedCorsHeaders(contentType, requestOrigin, 'public, max-age=21600');
+function corsHeaders(contentType, requestOrigin, cacheControl = 'public, max-age=21600') {
+  return sharedCorsHeaders(contentType, requestOrigin, cacheControl);
 }
