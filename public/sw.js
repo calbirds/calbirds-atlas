@@ -9,7 +9,7 @@
 //    online users get fresh data without blocking.
 //  - The page also drives prefetch via postMessage({ type:'prefetch', urls }).
 
-const RUNTIME_CACHE = 'atlas-runtime-v2';
+const RUNTIME_CACHE = 'atlas-runtime-v3';
 const MAX_ENTRIES = 2500;
 
 // App shell — precached on install so the page boots without network.
@@ -21,8 +21,11 @@ const APP_SHELL = [
   './data/CA_counties_hires.json',
   './data/ca_bba_blocks_light.geojson',
   './data/ca_hotspots_compact.json',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  './app.js?v=1',
+  './vendor/leaflet-1.9.4/leaflet.css',
+  './vendor/leaflet-1.9.4/leaflet.js',
+  './vendor/maplibre-gl-5.24.0/maplibre-gl-csp.js',
+  './vendor/leaflet-maplibre-gl-0.1.4.js',
 ];
 
 const TILE_HOSTS = new Set([
@@ -35,11 +38,12 @@ const TILE_HOSTS = new Set([
 ]);
 
 // Same-origin paths the SW should cache at runtime.
-const CACHEABLE_PATH_PREFIXES = ['/data/'];
+const CACHEABLE_PATH_PREFIXES = ['/data/', '/vendor/'];
 const CACHEABLE_EXACT_PATHS = new Set([
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/app.js',
   '/api/zeroblocks',
   '/api/nearbyblocks',
 ]);
@@ -76,7 +80,6 @@ self.addEventListener('activate', (event) => {
 function isCacheable(url, req) {
   if (req && req.mode === 'navigate') return true;
   if (TILE_HOSTS.has(url.host)) return true;
-  if (url.host === 'unpkg.com' && url.pathname.startsWith('/leaflet@')) return true;
   if (url.origin !== self.location.origin) return false;
   if (url.pathname === '/api/blockinfo' && url.searchParams.has('code')) return true;
   if (CACHEABLE_EXACT_PATHS.has(url.pathname)) return true;
