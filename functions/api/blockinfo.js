@@ -8,6 +8,18 @@ import { rejectIfNotAllowed, getRequestOrigin, corsHeaders } from './_guard.js';
 const WFS_BASE = 'https://geowebcache.ornith.cornell.edu/geoserver/wfs';
 const PROJ_PERIOD = 'EBIRD_ATL_CA_2026';
 
+// Block codes the app knows (public/data/block_names.json), read once per isolate: other codes never reach Cornell.
+let knownCodes = null;
+async function isKnownBlock(context, code) {
+  if (!knownCodes) {
+    try {
+      const r = await context.env.ASSETS.fetch(new URL('/data/block_names.json', context.request.url));
+      if (r.ok) knownCodes = new Set(Object.keys(await r.json()));
+    } catch (_) { /* fall through: allow when the list cannot be read */ }
+  }
+  return !knownCodes || knownCodes.has(code);
+}
+
 export async function onRequestGet(context) {
   const denied = rejectIfNotAllowed(context.request);
   if (denied) return denied;
@@ -18,7 +30,7 @@ export async function onRequestGet(context) {
 
   let cql;
   if (code) {
-    if (!/^[A-Za-z0-9]{1,32}$/.test(code)) {
+    if (!/^[A-Za-z0-9]{1,32}$/.test(code) || !(await isKnownBlock(context, code))) {
       return new Response(JSON.stringify({ error: 'Invalid block_code' }), {
         status: 400,
         headers: corsHeaders('application/json', requestOrigin, 'no-store'),
@@ -26,8 +38,9 @@ export async function onRequestGet(context) {
     }
     cql = `block_code='${code}' AND year_period='all' AND month_period='all' AND proj_period_id='${PROJ_PERIOD}'`;
   } else {
-    const lat = parseFloat(url.searchParams.get('lat'));
-    const lng = parseFloat(url.searchParams.get('lng'));
+    // ~100 m: enough to find the block under a tap, and the cache sees a limited set of points
+    const lat = Math.round(parseFloat(url.searchParams.get('lat')) * 1000) / 1000;
+    const lng = Math.round(parseFloat(url.searchParams.get('lng')) * 1000) / 1000;
 
     if (isNaN(lat) || isNaN(lng) || lat < 32 || lat > 43 || lng < -125 || lng > -113) {
       return new Response(JSON.stringify({ error: 'Invalid or out-of-range coordinates' }), {

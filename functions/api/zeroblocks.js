@@ -19,6 +19,18 @@ const WFS_TIMEOUT_MS = 25000;
 // A block is "zero effort" only when no complete checklists, no coded species,
 // AND no logged hours. This excludes blocks with incidental/incomplete checklists.
 const ZERO_EFFORT_CQL_BASE = `num_complete=0 AND num_coded=0 AND total_hours=0`;
+const REFRESH_LOCK_KEY = 'zeroblocks_refresh_lock';
+const REFRESH_LOCK_S = 600;
+
+async function takeRefreshLock(env) {
+  try {
+    if (await env.ATLAS_KV.get(REFRESH_LOCK_KEY)) return false;
+    await env.ATLAS_KV.put(REFRESH_LOCK_KEY, String(Date.now()), { expirationTtl: REFRESH_LOCK_S });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 export async function onRequestGet(context) {
   const { env, request, waitUntil } = context;
@@ -47,7 +59,10 @@ export async function onRequestGet(context) {
         const ageS = Number.isFinite(fetchedAt) && fetchedAt > 0
           ? Date.now() / 1000 - fetchedAt
           : null;
-        const looksTruncated = Array.isArray(parsed) && parsed.length === 10000;
+        // A list of exactly 10000 is probably cut off; re-read it from WFS, but at most once per REFRESH_LOCK_S
+        // across all callers (a KV lock), so every request does not trigger the paged WFS read while it lasts.
+        const truncated = Array.isArray(parsed) && parsed.length === 10000;
+        const looksTruncated = truncated && await takeRefreshLock(env);
         const cachedTotal = Number(metadata?.total);
 
         if (summaryOnly) {

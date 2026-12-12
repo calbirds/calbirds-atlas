@@ -43,6 +43,15 @@ export async function onRequestGet(context) {
   minLng = Math.max(-125, minLng);
   maxLng = Math.min(-113, maxLng);
 
+  // at most MAX_SPAN degrees each way (the app itself does not call this route; it stays for offline prefetch)
+  const MAX_SPAN = 2;
+  if (maxLat - minLat > MAX_SPAN || maxLng - minLng > MAX_SPAN) {
+    return new Response(JSON.stringify({ error: `bbox larger than ${MAX_SPAN} degrees` }), {
+      status: 400,
+      headers: corsHeaders('application/json', requestOrigin, 'no-store'),
+    });
+  }
+
   if (minLat >= maxLat || minLng >= maxLng) {
     return new Response(JSON.stringify({ type: 'FeatureCollection', features: [] }), {
       status: 200,
