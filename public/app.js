@@ -188,7 +188,7 @@
   map.getPane('locationPane').style.pointerEvents = 'none';
 
   // ── BASEMAPS ──────────────────────────────────────────────────
-  maplibregl.setWorkerUrl('vendor/maplibre-gl-5.24.0/maplibre-gl-csp-worker.js');
+  maplibregl.setWorkerUrl('vendor/maplibre-gl-5.24.1/maplibre-gl-csp-worker.js');
   const basemaps = {
     light: L.maplibreGL({
       style: 'https://tiles.openfreemap.org/styles/positron',

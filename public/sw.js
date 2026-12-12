@@ -24,7 +24,7 @@ const APP_SHELL = [
   './app.js?v=1',
   './vendor/leaflet-1.9.4/leaflet.css',
   './vendor/leaflet-1.9.4/leaflet.js',
-  './vendor/maplibre-gl-5.24.0/maplibre-gl-csp.js',
+  './vendor/maplibre-gl-5.24.1/maplibre-gl-csp.js',
   './vendor/leaflet-maplibre-gl-0.1.4.js',
 ];
 
