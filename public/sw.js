@@ -9,7 +9,7 @@
 //    online users get fresh data without blocking.
 //  - The page also drives prefetch via postMessage({ type:'prefetch', urls }).
 
-const RUNTIME_CACHE = 'atlas-runtime-v3';
+const RUNTIME_CACHE = 'atlas-runtime-v4';
 const MAX_ENTRIES = 2500;
 
 // App shell — precached on install so the page boots without network.
@@ -57,7 +57,7 @@ self.addEventListener('install', (event) => {
         try {
           const req = new Request(u, { cache: 'reload' });
           const res = await fetch(req, { mode: u.startsWith('http') ? 'cors' : 'same-origin' });
-          if (res.ok || res.type === 'opaque') await cache.put(u, res.clone());
+          if (res.ok) await cache.put(u, res.clone());
         } catch (_) { /* best-effort */ }
       }));
     } catch (_) {}
@@ -115,6 +115,15 @@ async function navigationHandler(req) {
   }
 }
 
+// Cross-origin tiles are fetched in CORS mode (all tile hosts send Access-Control-Allow-Origin: *) so the worker can
+// see the real status and cache only good answers; opaque responses (unknown status, counted as several MB each
+// against the storage quota) are never stored.
+function upstream(req) {
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) return fetch(req);
+  return fetch(new Request(req.url, { mode: 'cors', credentials: 'omit' })).catch(() => fetch(req));
+}
+
 async function cacheFirst(req) {
   const cache = await caches.open(RUNTIME_CACHE);
   const cached = await cache.match(req);
@@ -125,9 +134,8 @@ async function cacheFirst(req) {
     return cached;
   }
   try {
-    const res = await fetch(req);
-    // Opaque responses (cross-origin no-cors) have status 0 — still cacheable.
-    if (res.ok || res.status === 0 || res.type === 'opaque') {
+    const res = await upstream(req);
+    if (res.ok) {
       const clone = res.clone();
       cache.put(req, clone).then(() => enforceQuota(cache)).catch(() => {});
     }
@@ -140,8 +148,8 @@ async function cacheFirst(req) {
 
 async function revalidate(req, cache) {
   try {
-    const res = await fetch(req);
-    if (res.ok || res.status === 0 || res.type === 'opaque') {
+    const res = await upstream(req);
+    if (res.ok) {
       await cache.put(req, res.clone());
       await enforceQuota(cache);
     }
@@ -185,9 +193,8 @@ async function prefetchUrls(urls, concurrency, source) {
         if (cached) { done++; continue; }
         let host;
         try { host = new URL(url).host; } catch (_) { failed++; continue; }
-        const mode = TILE_HOSTS.has(host) ? 'no-cors' : 'cors';
-        const res = await fetch(url, { mode });
-        if (res.ok || res.status === 0 || res.type === 'opaque') {
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (res.ok) {
           await cache.put(url, res.clone());
           done++;
         } else {
