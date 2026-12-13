@@ -116,8 +116,8 @@ export async function onRequestGet(context) {
           waitUntil(writeToKv(env.ATLAS_KV));
         } else if (ageS === null || ageS > STALE_AFTER_S) {
           // Stale (or missing fetchedAt metadata): return cached data immediately,
-          // refresh KV in the background.
-          waitUntil(writeToKv(env.ATLAS_KV));
+          // refresh KV in the background, at most once per REFRESH_LOCK_S across all callers.
+          if (await takeRefreshLock(env)) waitUntil(writeToKv(env.ATLAS_KV));
         }
         return new Response(value, {
           status: 200,
@@ -172,6 +172,12 @@ export async function onRequestGet(context) {
 async function writeToKv(kv) {
   const blocks = await fetchFromWfs();
   if (blocks === null) return; // WFS unavailable — keep serving the stale value
+  if (!blocks.length) return; // empty answer — keep the old list
+  try {
+    const prev = await kv.getWithMetadata(KV_KEY);
+    const prevTotal = Number(prev?.metadata?.total) || 0;
+    if (prevTotal && blocks.length < prevTotal * 0.5) return; // halved — keep the old list
+  } catch (_) { /* no previous value to compare */ }
   await kv.put(KV_KEY, JSON.stringify(blocks), {
     metadata: {
       fetchedAt: Math.floor(Date.now() / 1000),
