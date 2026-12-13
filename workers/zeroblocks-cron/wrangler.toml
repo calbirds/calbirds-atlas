@@ -1,0 +1,13 @@
+name = "calbirds-atlas-zeroblocks-cron"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# Runs once a day at 02:00 UTC to pre-warm the KV cache.
+[triggers]
+crons = ["0 2 * * *"]
+
+# Must point at the same KV namespace as the Pages project.
+# Get the ID from: wrangler kv:namespace list
+[[kv_namespaces]]
+binding = "ATLAS_KV"
+id = "1039e25f87d74efc94d5b3c3cc6456f7"
