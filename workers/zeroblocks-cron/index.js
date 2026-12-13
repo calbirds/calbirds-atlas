@@ -3,7 +3,7 @@
 //
 // Deploy:  cd workers/zeroblocks-cron && wrangler deploy
 // Trigger: daily at 02:00 UTC (configured in wrangler.toml)
-// KV:      must use same namespace ID as mobile/wrangler.toml ATLAS_KV binding
+// KV:      must use same namespace ID as the ATLAS_KV binding in ../../wrangler.toml
 
 const WFS_BASE = 'https://geowebcache.ornith.cornell.edu/geoserver/wfs';
 const PROJ_PERIOD = 'EBIRD_ATL_CA_2026';
@@ -16,12 +16,25 @@ export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(refreshKv(env.ATLAS_KV));
   },
+  async fetch() {
+    return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  },
 };
 
 async function refreshKv(kv) {
   const blocks = await fetchFromWfs();
   if (blocks === null) {
     console.error('zeroblocks-cron: WFS fetch failed — KV not updated');
+    return;
+  }
+  if (!blocks.length) {
+    console.error('zeroblocks-cron: WFS returned no blocks — KV not updated');
+    return;
+  }
+  const prev = await kv.getWithMetadata(KV_KEY);
+  const prevTotal = Number(prev?.metadata?.total) || 0;
+  if (prevTotal && blocks.length < prevTotal * 0.5) {
+    console.error(`zeroblocks-cron: ${blocks.length} blocks vs ${prevTotal} before (over 50% drop) — KV not updated`);
     return;
   }
   await kv.put(KV_KEY, JSON.stringify(blocks), {
