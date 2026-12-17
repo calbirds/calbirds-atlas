@@ -912,10 +912,10 @@
     const loader = document.getElementById('dataLoader');
     const results = await Promise.allSettled([
       cachedFetch('./data/block_names.json'),
-      cachedFetch('./data/CA_counties_hires.json'),
+      cachedFetch('./data/CA_county_lines_lo.json'),
     ]);
     if (results[0].status === 'fulfilled') blockNames = results[0].value;
-    if (results[1].status === 'fulfilled') countyGeoJson = results[1].value;
+    if (results[1].status === 'fulfilled') countyLinesLo = results[1].value;
 
     // Build county totals for the block info panel.
     // Don't clobber an existing object — `ensureZeroBlockCodeSet()` may have
@@ -1544,31 +1544,59 @@
     startTracking();
   }
 
-  // ── COUNTY OUTLINES (zoom ≥ 10) ──────────────────────────────
+  // ── COUNTY BORDERS ───────────────────────────────────────────
+  // Borders between counties only (the basemap draws the coast): a thin slate
+  // line over a white halo. Light geometry up to zoom 8, detailed beyond.
   let countyLayer = null;
-  let countyGeoJson = null;
+  let countyLinesLo = null;
+  let countyLinesHi = null;
   let countyEnabled = true;
-  const COUNTY_MIN_ZOOM = 10;
+  const COUNTY_DETAIL_ZOOM = 9;
+  let countyDetailed = false;
 
-  async function loadCountyData() {
-    if (countyGeoJson) return countyGeoJson;
-    countyGeoJson = await cachedFetch('./data/CA_counties_hires.json');
-    return countyGeoJson;
-  }
-
-  async function showCounties() {
-    if (countyLayer) return;
-    try {
-      const data = await loadCountyData();
-      countyLayer = L.geoJSON(data, {
-        pane: 'countyPane',
-        style: { color: '#1e293b', weight: 1.6, opacity: 0.85, fillOpacity: 0 },
-        interactive: false,
-      }).addTo(map);
-    } catch (e) {
-      console.warn('County outline load failed:', e);
+  async function loadCountyLines(detailed) {
+    if (detailed) {
+      if (!countyLinesHi) countyLinesHi = await cachedFetch('./data/CA_county_lines_hi.json');
+      return countyLinesHi;
     }
+    if (!countyLinesLo) countyLinesLo = await cachedFetch('./data/CA_county_lines_lo.json');
+    return countyLinesLo;
   }
+
+  let countyDrawGen = 0;
+  async function drawCounties() {
+    if (!countyLayer) return;
+    const gen = ++countyDrawGen;
+    const detailed = map.getZoom() >= COUNTY_DETAIL_ZOOM;
+    let data;
+    try {
+      data = await loadCountyLines(detailed);
+    } catch (e) {
+      console.warn('County border load failed:', e);
+      return;
+    }
+    if (gen !== countyDrawGen || !countyLayer) return;
+    countyLayer.clearLayers();
+    const opts = { pane: 'countyPane', interactive: false };
+    L.geoJSON(data, { ...opts, style: { color: '#ffffff', weight: detailed ? 3.2 : 2.4, opacity: 0.75 } }).addTo(countyLayer);
+    L.geoJSON(data, { ...opts, style: { color: '#475569', weight: detailed ? 1.3 : 0.8, opacity: 0.8 } }).addTo(countyLayer);
+  }
+
+  function showCounties() {
+    if (countyLayer) return;
+    countyLayer = L.layerGroup().addTo(map);
+    countyDetailed = map.getZoom() >= COUNTY_DETAIL_ZOOM;
+    drawCounties();
+  }
+
+  map.on('zoomend', () => {
+    if (!countyLayer) return;
+    const detailed = map.getZoom() >= COUNTY_DETAIL_ZOOM;
+    if (detailed !== countyDetailed) {
+      countyDetailed = detailed;
+      drawCounties();
+    }
+  });
 
   function hideCounties() {
     if (!countyLayer) return;
