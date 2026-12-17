@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [20261217.01] - 2026-12-17
 
+### Fixed
+- Location no longer hangs on "Loading…": every fix is used (indoor and Wi-Fi fixes of 50–1000 m were dropped before), with its accuracy shown and a fresh block lookup when a clearly better fix arrives
+- A quick first fix from Wi-Fi or a recent position while GPS keeps looking; after 12 s without a fix the app says so and the map stays usable
+
 ### Changed
 - County outlines are now thin slate borders between counties over a white halo; the coastline is left to the base map
 - County borders load as two small files (67 KB for the state view, 545 KB from zoom 9) instead of the 5.2 MB county shapes

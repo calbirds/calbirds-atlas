@@ -1012,7 +1012,8 @@
   let currentBlockCode = null;
   let firstFixWatchdog = null;
   const LOC_PERM_KEY = 'atlas_loc_perm';
-  const FIRST_FIX_WATCHDOG_MS = 8000;
+  const FIRST_FIX_WATCHDOG_MS = 12000;
+  let lastFetchAcc = null;
 
   const locateBtn = document.getElementById('locateBtn');
   const locBanner = document.getElementById('locBanner');
@@ -1092,15 +1093,10 @@
   function onPosition(pos) {
     const { latitude: lat, longitude: lng, accuracy } = pos.coords;
 
-    // Detect if this is network location (fallback) vs GPS
-    // Network location typically has accuracy > 1000m
+    // Every fix is used: indoor and Wi-Fi fixes are often 50-200 m, and
+    // dropping them left the app waiting with no answer. The accuracy is shown,
+    // and a clearly better fix later looks the block up again.
     const isNetworkLocation = accuracy > 1000;
-
-    // Reject very poor fixes, but allow network location
-    if (accuracy > 50 && !isNetworkLocation) {
-      console.warn(`GPS fix rejected: low confidence (accuracy ${accuracy.toFixed(0)}m). Waiting for better fix.`);
-      return;
-    }
 
     lastKnownLat = lat;
     lastKnownLng = lng;
@@ -1126,42 +1122,47 @@
       maybeAutoPrefetchOnFix(lat, lng);
     }
 
-    // Re-fetch block only if moved > 250m (avoids constant fetches from GPS drift)
+    // Look the block up again after a move of more than 250 m (not on GPS
+    // drift), or when a poor fix is followed by one at least twice as good.
     const moved = lastFetchLat === null || L.latLng(lat, lng).distanceTo(L.latLng(lastFetchLat, lastFetchLng)) > 250;
-    if (moved) {
+    const sharper = lastFetchAcc !== null && lastFetchAcc > 100 && accuracy < lastFetchAcc / 2;
+    if (moved || sharper) {
       lastFetchLat = lat;
       lastFetchLng = lng;
+      lastFetchAcc = accuracy;
       fetchAndShowBlock(lat, lng, true);
     }
   }
 
   let userInitiatedTracking = false;
-  let gpsFallbackAttempted = false;
+
+  function stopWatch() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  }
+
+  // No fix (yet): say so instead of leaving the panel on "Loading…".
+  function showNoFix(text) {
+    setLocateBtnState(watchId !== null ? 'pending' : 'idle');
+    showLocBanner(text);
+    if (currentBlockCode === null) showPanelError('No location yet. Tap the map to pick a block.');
+  }
 
   function onPositionError(err) {
-    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
-    clearFirstFixWatchdog();
-    setLocateBtnState('idle');
-
-    if (err.code === 1 /* PERMISSION_DENIED */) {
-      localStorage.removeItem(LOC_PERM_KEY);
-      showRecoveryModal('denied');
-    } else if (err.code === 3 /* TIMEOUT */ || err.code === 2 /* POSITION_UNAVAILABLE */) {
-      // Try network location fallback if GPS times out and user initiated
-      if (userInitiatedTracking && !gpsFallbackAttempted && watchId === null) {
-        gpsFallbackAttempted = true;
-        console.log('GPS timeout - switching to network location');
-        updateGpsAccuracyDisplay('Trying network location...', 'error');
-
-        // Fall back to network-assisted location
-        watchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 2000 });
-      } else if (userInitiatedTracking) {
-        // Show error in bubble instead of banner
-        updateGpsAccuracyDisplay('Location unavailable', 'error');
-      }
-    }
     console.warn('Geolocation error:', err.code, err.message);
+    if (err.code === 1 /* PERMISSION_DENIED */) {
+      stopWatch();
+      clearFirstFixWatchdog();
+      setLocateBtnState('idle');
+      localStorage.removeItem(LOC_PERM_KEY);
+      if (currentBlockCode === null) showPanelHint();
+      showRecoveryModal('denied');
+    } else if (err.code === 2 /* POSITION_UNAVAILABLE */ && firstFix) {
+      stopWatch();
+      clearFirstFixWatchdog();
+      showNoFix('Location unavailable. Tap for help.');
+    }
+    // TIMEOUT cannot come from the watch (it has no timeout); the quick
+    // first-fix request below ignores its own errors.
   }
 
   function startTracking() {
@@ -1179,30 +1180,26 @@
     firstFix = true;
     lastFetchLat = null;
     lastFetchLng = null;
-    gpsFallbackAttempted = false;
+    lastFetchAcc = null;
     setLocateBtnState('pending');
     hideLocBanner();
-    showPanelLoading();
-
-    // Try high-accuracy GPS first, with fallback to network location.
-    // First attempt: high-accuracy GPS with 5s timeout.
+    panelContent.innerHTML = '<div class="panel-loading"><div class="spinner"></div>Finding your location…</div>';
     clearFirstFixWatchdog();
-    let gpsFallbackInitiated = false;
 
+    // One GPS watch with no timeout: it keeps going until a fix arrives and
+    // then follows the user. Alongside it, a quick one-off request that
+    // accepts a Wi-Fi or recent position, so the first answer comes fast.
     watchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
+      { enableHighAccuracy: true, maximumAge: 10000 });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { if (watchId !== null) onPosition(pos); },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
 
-    // If GPS doesn't get a fix after 6s, fall back to network location (low-accuracy).
     firstFixWatchdog = setTimeout(() => {
-      if (firstFix && !gpsFallbackInitiated && watchId !== null) {
-        gpsFallbackInitiated = true;
-        navigator.geolocation.clearWatch(watchId);
-        showLocBanner('Using network location (GPS unavailable)');
-        // Fallback to network-assisted location
-        watchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 2000 });
-      }
-    }, 6000);
+      firstFixWatchdog = null;
+      if (firstFix && watchId !== null) showNoFix('Still looking for your location. Tap for help.');
+    }, FIRST_FIX_WATCHDOG_MS);
   }
 
   function pauseTracking() {
