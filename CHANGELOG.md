@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Location no longer hangs on "Loading…": every fix is used (indoor and Wi-Fi fixes of 50–1000 m were dropped before), with its accuracy shown and a fresh block lookup when a clearly better fix arrives
 - A quick first fix from Wi-Fi or a recent position while GPS keeps looking; after 12 s without a fix the app says so and the map stays usable
 
+- On slow connections your block shows first (about 11 s instead of 38 s on a 400 kbit/s test): block info is asked by position without waiting for the block outlines, and hotspots, detailed county lines and the offline cache download only after the first block is on screen (or after 10 s)
+
 ### Changed
 - County outlines are now thin slate borders between counties over a white halo; the coastline is left to the base map
 - County borders load as two small files (67 KB for the state view, 545 KB from zoom 9) instead of the 5.2 MB county shapes

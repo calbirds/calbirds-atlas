@@ -313,7 +313,18 @@
     return marker;
   }
 
+  // ── FIRST-BLOCK GATE ─────────────────────────────────────────
+  // On a slow connection every download shares the same bandwidth. The big
+  // extras (hotspots, detailed county lines, the offline cache) wait until the
+  // user's first block is on screen, the app is not looking for a location,
+  // or 10 s have passed, whichever comes first.
+  let openFirstBlockGate;
+  const firstBlockGate = new Promise((resolve) => { openFirstBlockGate = resolve; });
+  setTimeout(() => openFirstBlockGate(), 10000);
+
   async function ensureHotspotRows() {
+    if (hotspotRows) return hotspotRows;
+    await firstBlockGate;
     if (hotspotRows) return hotspotRows;
     if (!hotspotRowsPromise) {
       hotspotRowsPromise = cachedFetch('./data/ca_hotspots_compact.json', 30000).then((data) => {
@@ -977,7 +988,10 @@
   // ordinary panning both build up an offline working set.
   let swController = null;
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
+      // Its install downloads the app's data files for offline use: start it
+      // only once the first block is on screen.
+      await firstBlockGate;
       navigator.serviceWorker.register('/sw.js').then((reg) => {
         swController = navigator.serviceWorker.controller || (reg.active);
         navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -1539,6 +1553,8 @@
   const isAutomated = navigator.webdriver === true;
   if (!isAutomated && storedPerm === 'granted') {
     startTracking();
+  } else {
+    openFirstBlockGate();
   }
 
   // ── COUNTY BORDERS ───────────────────────────────────────────
@@ -1553,7 +1569,10 @@
 
   async function loadCountyLines(detailed) {
     if (detailed) {
-      if (!countyLinesHi) countyLinesHi = await cachedFetch('./data/CA_county_lines_hi.json');
+      if (!countyLinesHi) {
+        await firstBlockGate;
+        if (!countyLinesHi) countyLinesHi = await cachedFetch('./data/CA_county_lines_hi.json');
+      }
       return countyLinesHi;
     }
     if (!countyLinesLo) countyLinesLo = await cachedFetch('./data/CA_county_lines_lo.json');
@@ -1565,6 +1584,7 @@
     if (!countyLayer) return;
     const gen = ++countyDrawGen;
     const detailed = map.getZoom() >= COUNTY_DETAIL_ZOOM;
+    if (detailed && !countyLinesHi && countyLinesLo) paintCounties(countyLinesLo, true);
     let data;
     try {
       data = await loadCountyLines(detailed);
@@ -1573,6 +1593,10 @@
       return;
     }
     if (gen !== countyDrawGen || !countyLayer) return;
+    paintCounties(data, detailed);
+  }
+
+  function paintCounties(data, detailed) {
     countyLayer.clearLayers();
     const opts = { pane: 'countyPane', interactive: false };
     L.geoJSON(data, { ...opts, style: { color: '#ffffff', weight: detailed ? 3.2 : 2.4, opacity: 0.75 } }).addTo(countyLayer);
@@ -1939,11 +1963,24 @@
     if (!isCurrentLocation) showPanelLoading();
     await ensureBlockNames();
 
-    const localCode = await resolveBlockCodeFromLatLng(lat, lng);
-    const endpoint = blockinfoEndpointFor(localCode, lat, lng);
-
     try {
-      const data = await fetchBlockInfo(endpoint);
+      let data;
+      if (microBlockFeatureMap) {
+        const localCode = await resolveBlockCodeFromLatLng(lat, lng);
+        data = await fetchBlockInfo(blockinfoEndpointFor(localCode, lat, lng));
+      } else {
+        // Block outlines (267 KB) not here yet: ask by position now instead of
+        // waiting, and load the outlines alongside. Offline, wait for them and
+        // try the saved copy by block code.
+        ensureMicroBlockFeatureMap().catch(() => {});
+        try {
+          data = await fetchBlockInfo(blockinfoEndpointFor(null, lat, lng));
+        } catch (err) {
+          const localCode = await resolveBlockCodeFromLatLng(lat, lng);
+          if (!localCode) throw err;
+          data = await fetchBlockInfo(blockinfoEndpointFor(localCode, lat, lng));
+        }
+      }
 
       if (!data.features || data.features.length === 0) {
         if (!isCurrentLocation || currentBlockCode === null) {
@@ -1973,6 +2010,8 @@
         showPanelError('Could not load block data. Check connection.');
       }
       console.error('Block fetch error:', err);
+    } finally {
+      openFirstBlockGate();
     }
   }
 
