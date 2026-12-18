@@ -1138,6 +1138,19 @@
 
     // Look the block up again after a move of more than 250 m (not on GPS
     // drift), or when a poor fix is followed by one at least twice as good.
+    // Once the block outlines are loaded, every fix is checked against them
+    // on the phone: the panel switches as soon as you are in another block.
+    // Before that, look up again after a 250 m move or a much sharper fix.
+    if (microBlockFeatureMap) {
+      const code = blockCodeAtSync(lat, lng);
+      if ((code && code !== currentBlockCode) || (!code && lastFetchLat === null)) {
+        lastFetchLat = lat;
+        lastFetchLng = lng;
+        lastFetchAcc = accuracy;
+        fetchAndShowBlock(lat, lng, true);
+      }
+      return;
+    }
     const moved = lastFetchLat === null || L.latLng(lat, lng).distanceTo(L.latLng(lastFetchLat, lastFetchLng)) > 250;
     const sharper = lastFetchAcc !== null && lastFetchAcc > 100 && accuracy < lastFetchAcc / 2;
     if (moved || sharper) {
@@ -1895,6 +1908,17 @@
     }
     return false;
   }
+  function blockCodeAtSync(lat, lng) {
+    if (!microBlockFeatureMap) return null;
+    for (const feature of microBlockFeatureMap.values()) {
+      const b = feature._bbox;
+      if (!b) continue;
+      if (lng < b.minLng || lng > b.maxLng || lat < b.minLat || lat > b.maxLat) continue;
+      if (pointInGeometry(lng, lat, feature.geometry)) return feature.properties.block_code;
+    }
+    return null;
+  }
+
   async function resolveBlockCodeFromLatLng(lat, lng) {
     let map;
     try { map = await ensureMicroBlockFeatureMap(); } catch (_) { return null; }
@@ -1956,7 +1980,10 @@
     return res.json();
   }
 
+  let blockFetchSeq = 0;
   async function fetchAndShowBlock(lat, lng, isCurrentLocation) {
+    const seq = ++blockFetchSeq;
+    let byPosition = false;
     // For tap-initiated fetches show loading immediately; for GPS updates keep
     // the current block's stats visible until new data arrives so the panel
     // doesn't flicker every 250 m while driving.
@@ -1974,6 +2001,7 @@
         // try the saved copy by block code.
         ensureMicroBlockFeatureMap().catch(() => {});
         try {
+          byPosition = true;
           data = await fetchBlockInfo(blockinfoEndpointFor(null, lat, lng));
         } catch (err) {
           const localCode = await resolveBlockCodeFromLatLng(lat, lng);
@@ -2012,6 +2040,18 @@
       console.error('Block fetch error:', err);
     } finally {
       openFirstBlockGate();
+    }
+
+    // The server rounds a position to ~100 m, so near a block edge it can
+    // answer with the neighbouring block. Check against the outlines as soon
+    // as they are loaded and correct it (unless a newer lookup has started).
+    if (byPosition) {
+      try { await ensureMicroBlockFeatureMap(); } catch (_) { return; }
+      if (seq !== blockFetchSeq) return;
+      const useLat = isCurrentLocation && lastKnownLat !== null ? lastKnownLat : lat;
+      const useLng = isCurrentLocation && lastKnownLng !== null ? lastKnownLng : lng;
+      const code = blockCodeAtSync(useLat, useLng);
+      if (code && code !== currentBlockCode) fetchAndShowBlock(useLat, useLng, isCurrentLocation);
     }
   }
 
