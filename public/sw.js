@@ -22,7 +22,7 @@ const APP_SHELL = [
   './data/CA_county_lines_hi.json',
   './data/ca_bba_blocks_light.geojson',
   './data/ca_hotspots_compact.json',
-  './app.js?v=2',
+  './app.js?v=3',
   './vendor/leaflet-1.9.4/leaflet.css',
   './vendor/leaflet-1.9.4/leaflet.js',
   './vendor/maplibre-gl-5.24.1/maplibre-gl-csp.js',
